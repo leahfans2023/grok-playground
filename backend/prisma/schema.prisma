@@ -1,0 +1,198 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model EquipmentType {
+  id        Int                  @id @default(autoincrement())
+  code      String               @unique
+  name      String
+  remark    String?
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+  equipments Equipment[]
+  templates  ChecklistTemplate[]
+  equipmentChecklists EquipmentChecklist[]
+}
+
+model Area {
+  id        Int       @id @default(autoincrement())
+  code      String?   @unique
+  name      String
+  parentId  Int?
+  parent    Area?     @relation("AreaToArea", fields: [parentId], references: [id])
+  children  Area[]    @relation("AreaToArea")
+  level     Int?
+  path      String?
+  lines     ProductionLine[]
+  equipments Equipment[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model ProductionLine {
+  id        Int      @id @default(autoincrement())
+  code      String?  @unique
+  name      String
+  areaId    Int?
+  area      Area?    @relation(fields: [areaId], references: [id])
+  equipments Equipment[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Equipment {
+  id           Int             @id @default(autoincrement())
+  code         String          @unique
+  name         String
+  typeId       Int
+  type         EquipmentType   @relation(fields: [typeId], references: [id])
+  lineId       Int?
+  line         ProductionLine? @relation(fields: [lineId], references: [id])
+  areaId       Int?
+  area         Area?           @relation(fields: [areaId], references: [id])
+  status       String          @default("active")
+  location     String?
+  model        String?
+  manufacturer String?
+  checklists   EquipmentChecklist[]
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+}
+
+model CheckItemCatalog {
+  id         Int                     @id @default(autoincrement())
+  part       String
+  itemName   String
+  standard   String
+  cycleUnit  String
+  cycleValue Int                     @default(1)
+  method     String?
+  enabled    Boolean                 @default(true)
+  remark     String?
+  createdAt  DateTime                @default(now())
+  updatedAt  DateTime                @updatedAt
+  templateItems ChecklistTemplateItem[]
+}
+
+model ChecklistTemplate {
+  id          Int                        @id @default(autoincrement())
+  typeId      Int
+  type        EquipmentType              @relation(fields: [typeId], references: [id])
+  name        String
+  version     Int                        @default(1)
+  isActive    Boolean                    @default(true)
+  remark      String?
+  createdAt   DateTime                   @default(now())
+  updatedAt   DateTime                   @updatedAt
+  sections    ChecklistTemplateSection[]
+  items       ChecklistTemplateItem[]
+  equipmentChecklists EquipmentChecklist[]
+
+  @@unique([typeId, version])
+}
+
+model ChecklistTemplateSection {
+  id          Int                @id @default(autoincrement())
+  templateId  Int
+  template    ChecklistTemplate  @relation(fields: [templateId], references: [id])
+  name        String
+  seq         Int                @default(1)
+  items       ChecklistTemplateItem[]
+
+  @@index([templateId, seq])
+}
+
+model ChecklistTemplateItem {
+  id            Int                      @id @default(autoincrement())
+  templateId    Int
+  template      ChecklistTemplate         @relation(fields: [templateId], references: [id])
+  sectionId     Int?
+  section       ChecklistTemplateSection? @relation(fields: [sectionId], references: [id])
+  catalogItemId Int?
+  catalogItem   CheckItemCatalog?         @relation(fields: [catalogItemId], references: [id])
+  seq           Int                       @default(1)
+  part          String
+  itemName      String
+  standard      String
+  cycleUnit     String
+  cycleValue    Int                       @default(1)
+  method        String?
+  required      Boolean                   @default(true)
+  remark        String?
+  equipmentChecklistItems EquipmentChecklistItem[]
+
+  @@index([templateId, seq])
+}
+
+model EquipmentChecklist {
+  id              Int                 @id @default(autoincrement())
+  equipmentId     Int
+  equipment       Equipment           @relation(fields: [equipmentId], references: [id])
+  typeId          Int
+  type            EquipmentType       @relation(fields: [typeId], references: [id])
+  title           String
+  templateId      Int?
+  template        ChecklistTemplate?  @relation(fields: [templateId], references: [id])
+  templateVersion Int?
+  status          String              @default("draft")
+  version         Int                 @default(1)
+  items           EquipmentChecklistItem[]
+  printJobItems   PrintJobItem[]
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@index([equipmentId])
+  @@index([typeId])
+}
+
+model EquipmentChecklistItem {
+  id                      Int                 @id @default(autoincrement())
+  equipmentChecklistId    Int
+  equipmentChecklist      EquipmentChecklist  @relation(fields: [equipmentChecklistId], references: [id])
+  templateItemId          Int?
+  templateItem            ChecklistTemplateItem? @relation(fields: [templateItemId], references: [id])
+  seq                     Int                 @default(1)
+  part                    String
+  itemName                String
+  standard                String
+  cycleUnit               String
+  cycleValue              Int                 @default(1)
+  method                  String?
+  required                Boolean             @default(true)
+  remark                  String?
+
+  @@index([equipmentChecklistId, seq])
+}
+
+model PrintJob {
+  id          Int            @id @default(autoincrement())
+  jobName     String?
+  status      String         @default("queued")
+  mergeOutput Boolean        @default(true)
+  outputUrl   String?
+  createdBy   Int?
+  createdAt   DateTime       @default(now())
+  items       PrintJobItem[]
+}
+
+model PrintJobItem {
+  id                    Int                @id @default(autoincrement())
+  jobId                 Int
+  job                   PrintJob           @relation(fields: [jobId], references: [id])
+  equipmentChecklistId  Int
+  equipmentChecklist    EquipmentChecklist @relation(fields: [equipmentChecklistId], references: [id])
+  seq                   Int                @default(1)
+
+  @@index([jobId, seq])
+}
